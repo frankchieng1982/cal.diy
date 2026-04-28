@@ -476,6 +476,17 @@ export const EventLimitsTab = ({ eventType, customClassNames }: EventLimitsTabPr
   offsetOriginalTime.setHours(9, 0, 0, 0);
   const offsetAdjustedTime = new Date(offsetOriginalTime.getTime() + watchOffsetStartValue * 60 * 1000);
 
+  // Watch buffer time changes for real-time feedback
+  const watchBeforeEventBuffer = formMethods.watch("beforeEventBuffer");
+  const watchAfterEventBuffer = formMethods.watch("afterEventBuffer");
+  const watchSlotInterval = formMethods.watch("slotInterval");
+  const watchEventLength = formMethods.watch("length");
+
+  // Calculate the impact of buffer time on available slots
+  const totalBufferTime = watchBeforeEventBuffer + watchAfterEventBuffer;
+  const slotInterval = watchSlotInterval && watchSlotInterval > 0 ? watchSlotInterval : watchEventLength;
+  const estimatedSlotsReduction = totalBufferTime > 0 && slotInterval > 0 ? Math.floor(totalBufferTime / slotInterval) : 0;
+
   return (
     <div>
       <div
@@ -577,6 +588,21 @@ export const EventLimitsTab = ({ eventType, customClassNames }: EventLimitsTabPr
             />
           </div>
         </div>
+        {totalBufferTime > 0 && (
+          <div className="mt-4 rounded-md bg-blue-50 p-4 text-sm text-blue-700 dark:bg-blue-900/20 dark:text-blue-300">
+            <div className="flex items-start">
+              <Icon name="info" className="mr-2 mt-0.5 h-4 w-4 flex-shrink-0" />
+              <div>
+                <p className="font-medium">{t("buffer_time_slot_reduction")}</p>
+                {estimatedSlotsReduction > 0 && (
+                  <p className="mt-1">
+                    {t("buffer_time_slot_impact", { count: estimatedSlotsReduction })}
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
         <div className="stack-y-4 lg:stack-y-0 flex flex-col lg:flex-row lg:space-x-4">
           <div
             className={classNames(

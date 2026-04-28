@@ -552,6 +552,8 @@
   "after_event": "活动后",
   "event_buffer_default": "无缓冲时间",
   "buffer": "缓冲期",
+  "buffer_time_slot_reduction": "增加缓冲时间可能会减少可用预约槽位的数量",
+  "buffer_time_slot_impact": "根据您当前的设置，缓冲时间每天可能会减少约 {{count}} 个可用槽位",
   "your_day_starts_at": "您的一天开始于",
   "your_day_ends_at": "您的一天结束于",
   "launch_troubleshooter": "启动疑难解答器",
