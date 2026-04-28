@@ -566,6 +566,8 @@
   "after_event": "After event",
   "event_buffer_default": "No buffer time",
   "buffer": "Buffer",
+  "buffer_time_slot_reduction": "Increasing buffer time may reduce the number of available booking slots",
+  "buffer_time_slot_impact": "With your current settings, buffer time may reduce available slots by approximately {{count}} per day",
   "your_day_starts_at": "Your day starts at",
   "your_day_ends_at": "Your day ends at",
   "launch_troubleshooter": "Launch troubleshooter",
