@@ -476,6 +476,38 @@ export const EventLimitsTab = ({ eventType, customClassNames }: EventLimitsTabPr
   offsetOriginalTime.setHours(9, 0, 0, 0);
   const offsetAdjustedTime = new Date(offsetOriginalTime.getTime() + watchOffsetStartValue * 60 * 1000);
 
+  // Watch buffer time changes for real-time feedback
+  const watchBeforeEventBuffer = formMethods.watch("beforeEventBuffer");
+  const watchAfterEventBuffer = formMethods.watch("afterEventBuffer");
+  const watchSlotInterval = formMethods.watch("slotInterval");
+  const watchEventLength = formMethods.watch("length");
+
+  // Calculate the impact of buffer time on available slots
+  // This is an estimate based on typical working hours (8 hours per day)
+  // Actual availability may vary due to existing bookings, calendar events, and timezone differences
+  const totalBufferTime = watchBeforeEventBuffer + watchAfterEventBuffer;
+  const slotInterval = watchSlotInterval && watchSlotInterval > 0 ? watchSlotInterval : watchEventLength;
+  
+  // Get user timezone for more accurate calculation
+  const userTimeZone = eventType.users?.[0]?.timeZone;
+  
+  // Calculate estimated impact based on typical working hours
+  // We assume 8 hours of working time per day (480 minutes)
+  const typicalWorkingMinutesPerDay = 480;
+  const totalSlotTimeWithBuffer = slotInterval + totalBufferTime;
+  const totalSlotTimeWithoutBuffer = slotInterval;
+  
+  // Estimate how many slots could fit in a typical working day
+  const estimatedSlotsWithBuffer = totalSlotTimeWithBuffer > 0 
+    ? Math.floor(typicalWorkingMinutesPerDay / totalSlotTimeWithBuffer) 
+    : 0;
+  const estimatedSlotsWithoutBuffer = totalSlotTimeWithoutBuffer > 0 
+    ? Math.floor(typicalWorkingMinutesPerDay / totalSlotTimeWithoutBuffer) 
+    : 0;
+  
+  // Calculate the reduction in available slots
+  const estimatedSlotsReduction = estimatedSlotsWithoutBuffer - estimatedSlotsWithBuffer;
+
   return (
     <div>
       <div
@@ -577,6 +609,46 @@ export const EventLimitsTab = ({ eventType, customClassNames }: EventLimitsTabPr
             />
           </div>
         </div>
+        {totalBufferTime > 0 && (
+          <div className="mt-4 rounded-md bg-blue-50 p-4 text-sm text-blue-700 dark:bg-blue-900/20 dark:text-blue-300">
+            <div className="flex items-start">
+              <Icon name="info" className="mr-2 mt-0.5 h-4 w-4 flex-shrink-0" />
+              <div className="w-full">
+                <p className="font-medium">{t("buffer_time_slot_reduction")}</p>
+                
+                <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <div className="rounded-md bg-blue-100 p-2 dark:bg-blue-800/30">
+                    <p className="text-xs text-blue-600 dark:text-blue-400">{t("buffer_time_before")}</p>
+                    <p className="font-semibold">{watchBeforeEventBuffer} {t("minutes")}</p>
+                  </div>
+                  <div className="rounded-md bg-blue-100 p-2 dark:bg-blue-800/30">
+                    <p className="text-xs text-blue-600 dark:text-blue-400">{t("buffer_time_after")}</p>
+                    <p className="font-semibold">{watchAfterEventBuffer} {t("minutes")}</p>
+                  </div>
+                  <div className="rounded-md bg-blue-100 p-2 dark:bg-blue-800/30">
+                    <p className="text-xs text-blue-600 dark:text-blue-400">{t("buffer_time_total")}</p>
+                    <p className="font-semibold">{totalBufferTime} {t("minutes")}</p>
+                  </div>
+                </div>
+                
+                {estimatedSlotsReduction > 0 && (
+                  <p className="mt-3 font-medium">
+                    {t("buffer_time_slot_impact", { count: estimatedSlotsReduction })}
+                  </p>
+                )}
+                
+                <p className="mt-2 text-xs text-blue-600 dark:text-blue-400">
+                  {t("buffer_time_estimate_note")}
+                  {userTimeZone && (
+                    <span className="ml-1">
+                      ({t("timezone")}: {userTimeZone})
+                    </span>
+                  )}
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
         <div className="stack-y-4 lg:stack-y-0 flex flex-col lg:flex-row lg:space-x-4">
           <div
             className={classNames(

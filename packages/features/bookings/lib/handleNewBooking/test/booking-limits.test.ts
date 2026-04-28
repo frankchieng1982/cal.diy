@@ -694,6 +694,271 @@ describe("handleNewBooking", () => {
     ).rejects.toThrowError("no_available_users_found_error");
   });
 
+  test("should allow booking when buffer time is set to 0 and there is no conflict", async ({}) => {
+    const handleNewBooking = getNewBookingHandler();
+
+    const booker = getBooker({
+      email: "booker@example.com",
+      name: "Booker",
+    });
+
+    const organizer = getOrganizer({
+      name: "Organizer",
+      email: "organizer@example.com",
+      id: 101,
+      schedules: [TestData.schedules.IstWorkHours],
+    });
+
+    const { dateString: nextDayDateString } = getDate({ dateIncrement: 1 });
+
+    await createBookingScenario(
+      getScenarioData({
+        eventTypes: [
+          {
+            id: 1,
+            slotInterval: 15,
+            length: 15,
+            beforeEventBuffer: 0,
+            afterEventBuffer: 0,
+            users: [
+              {
+                id: 101,
+              },
+            ],
+          },
+        ],
+        bookings: [
+          {
+            eventTypeId: 1,
+            userId: 101,
+            status: BookingStatus.ACCEPTED,
+            startTime: `${nextDayDateString}T05:00:00.000Z`,
+            endTime: `${nextDayDateString}T05:15:00.000Z`,
+          },
+        ],
+        organizer,
+      })
+    );
+
+    // Booking right after the existing booking (with 0 buffer, this should be allowed)
+    // 5:00 - 5:15 busy
+    // 5:15 - 5:30 should be available (no buffer)
+    const mockBookingData = getMockRequestDataForBooking({
+      data: {
+        start: `${nextDayDateString}T05:15:00.000Z`,
+        end: `${nextDayDateString}T05:30:00.000Z`,
+        eventTypeId: 1,
+        responses: {
+          email: booker.email,
+          name: booker.name,
+          location: { optionValue: "", value: "New York" },
+        },
+      },
+    });
+
+    mockCalendarToHaveNoBusySlots("googlecalendar", {
+      create: {
+        id: "MOCKED_GOOGLE_CALENDAR_EVENT_ID",
+      },
+    });
+
+    mockSuccessfulVideoMeetingCreation({
+      metadataLookupKey: "dailyvideo",
+      videoMeetingData: {
+        id: "MOCK_ID",
+        password: "MOCK_PASS",
+        url: `http://mock-dailyvideo.example.com/meeting-1`,
+      },
+    });
+
+    // This should not throw an error because there's no buffer time
+    await handleNewBooking({
+      bookingData: mockBookingData,
+    });
+
+    // Verify the booking was created
+    await expectBookingToBeInDatabase({
+      startTime: `${nextDayDateString}T05:15:00.000Z`,
+      endTime: `${nextDayDateString}T05:30:00.000Z`,
+    });
+  });
+
+  test("should throw error when booking is within buffer time of multiple existing bookings", async ({}) => {
+    const handleNewBooking = getNewBookingHandler();
+
+    const booker = getBooker({
+      email: "booker@example.com",
+      name: "Booker",
+    });
+
+    const organizer = getOrganizer({
+      name: "Organizer",
+      email: "organizer@example.com",
+      id: 101,
+      schedules: [TestData.schedules.IstWorkHours],
+    });
+
+    const { dateString: nextDayDateString } = getDate({ dateIncrement: 1 });
+
+    await createBookingScenario(
+      getScenarioData({
+        eventTypes: [
+          {
+            id: 1,
+            slotInterval: 15,
+            length: 15,
+            beforeEventBuffer: 30,
+            afterEventBuffer: 30,
+            users: [
+              {
+                id: 101,
+              },
+            ],
+          },
+        ],
+        bookings: [
+          {
+            eventTypeId: 1,
+            userId: 101,
+            status: BookingStatus.ACCEPTED,
+            startTime: `${nextDayDateString}T05:00:00.000Z`,
+            endTime: `${nextDayDateString}T05:15:00.000Z`,
+          },
+          {
+            eventTypeId: 1,
+            userId: 101,
+            status: BookingStatus.ACCEPTED,
+            startTime: `${nextDayDateString}T06:30:00.000Z`,
+            endTime: `${nextDayDateString}T06:45:00.000Z`,
+          },
+        ],
+        organizer,
+      })
+    );
+
+    // First booking: 5:00 - 5:15
+    // After buffer: 5:15 - 5:45
+    // Second booking: 6:30 - 6:45
+    // Before buffer: 6:00 - 6:30
+    // The time between 5:45 and 6:00 should be available
+    
+    // Trying to book at 5:30 should be blocked by first booking's after buffer
+    const mockBookingData1 = getMockRequestDataForBooking({
+      data: {
+        start: `${nextDayDateString}T05:30:00.000Z`,
+        end: `${nextDayDateString}T05:45:00.000Z`,
+        eventTypeId: 1,
+        responses: {
+          email: booker.email,
+          name: booker.name,
+          location: { optionValue: "", value: "New York" },
+        },
+      },
+    });
+
+    await expect(
+      async () =>
+        await handleNewBooking({
+          bookingData: mockBookingData1,
+        })
+    ).rejects.toThrowError("no_available_users_found_error");
+
+    // Trying to book at 6:15 should be blocked by second booking's before buffer
+    const mockBookingData2 = getMockRequestDataForBooking({
+      data: {
+        start: `${nextDayDateString}T06:15:00.000Z`,
+        end: `${nextDayDateString}T06:30:00.000Z`,
+        eventTypeId: 1,
+        responses: {
+          email: booker.email,
+          name: booker.name,
+          location: { optionValue: "", value: "New York" },
+        },
+      },
+    });
+
+    await expect(
+      async () =>
+        await handleNewBooking({
+          bookingData: mockBookingData2,
+        })
+    ).rejects.toThrowError("no_available_users_found_error");
+  });
+
+  test("should correctly handle buffer time when booking spans across buffer boundary", async ({}) => {
+    const handleNewBooking = getNewBookingHandler();
+
+    const booker = getBooker({
+      email: "booker@example.com",
+      name: "Booker",
+    });
+
+    const organizer = getOrganizer({
+      name: "Organizer",
+      email: "organizer@example.com",
+      id: 101,
+      schedules: [TestData.schedules.IstWorkHours],
+    });
+
+    const { dateString: nextDayDateString } = getDate({ dateIncrement: 1 });
+
+    await createBookingScenario(
+      getScenarioData({
+        eventTypes: [
+          {
+            id: 1,
+            slotInterval: 15,
+            length: 30,
+            beforeEventBuffer: 30,
+            afterEventBuffer: 30,
+            users: [
+              {
+                id: 101,
+              },
+            ],
+          },
+        ],
+        bookings: [
+          {
+            eventTypeId: 1,
+            userId: 101,
+            status: BookingStatus.ACCEPTED,
+            startTime: `${nextDayDateString}T05:00:00.000Z`,
+            endTime: `${nextDayDateString}T05:30:00.000Z`,
+          },
+        ],
+        organizer,
+      })
+    );
+
+    // Existing booking: 5:00 - 5:30
+    // After buffer: 5:30 - 6:00
+    // Trying to book a 30-minute slot that starts at 5:45 would end at 6:15
+    // This should be blocked because:
+    // - The new booking's before buffer (30 min before 5:45 = 5:15) overlaps with existing booking
+    // - Or the existing booking's after buffer (5:30 - 6:00) overlaps with the new booking
+    
+    const mockBookingData = getMockRequestDataForBooking({
+      data: {
+        start: `${nextDayDateString}T05:45:00.000Z`,
+        end: `${nextDayDateString}T06:15:00.000Z`,
+        eventTypeId: 1,
+        responses: {
+          email: booker.email,
+          name: booker.name,
+          location: { optionValue: "", value: "New York" },
+        },
+      },
+    });
+
+    await expect(
+      async () =>
+        await handleNewBooking({
+          bookingData: mockBookingData,
+        })
+    ).rejects.toThrowError("no_available_users_found_error");
+  });
+
   test(
     `should fail booking if the start date is in the past`,
     async ({}) => {
